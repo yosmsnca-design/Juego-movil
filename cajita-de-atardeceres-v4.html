@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cajita de Atardeceres</title>
+<style>
+  *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#1b1626;font-family:system-ui,-apple-system,sans-serif;color:#fff8ee}
+  #wrap{position:relative;width:100%;height:100%;max-width:520px;margin:0 auto;overflow:hidden;background:#1c4e6b}
+  canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+  #hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;pointer-events:none;z-index:5}
+  .pill{background:rgba(24,18,34,.84);border:2px solid #f7c582;border-radius:10px;padding:5px 8px;font-size:12px;font-weight:700;pointer-events:auto;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+  .btns{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  button.ui{background:#f59e56;color:#231426;border:2px solid #fff1d6;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;pointer-events:auto}
+  button.ui.alt{background:#3c2c4e;color:#fff5e4;border-color:#d8a7e8}
+  #controls{position:absolute;left:12px;right:12px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:6}
+  #pad{display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:4px;pointer-events:auto}
+  .dir{background:rgba(28,20,40,.75);border:2px solid rgba(255,232,194,.8);border-radius:12px;color:#fff;font-size:18px;font-weight:900;display:flex;align-items:center;justify-content:center}
+  .dir:active{background:#f59e56;color:#231426}
+  #actCol{display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+  #actBtn{background:#ff965a;color:#231426;border:3px solid #fff3dc;border-radius:16px;padding:14px 16px;font-size:14px;font-weight:900;min-width:120px;box-shadow:0 4px 0 #7b3526}
+  #defBtn{background:#f06fa8;color:#fff;border:3px solid #ffe4f1;border-radius:14px;padding:10px 14px;font-size:13px;font-weight:800;display:none}
+  .modal{position:absolute;inset:0;background:rgba(16,11,24,.84);display:none;align-items:center;justify-content:center;padding:14px;z-index:20;touch-action:auto}
+  .card{width:100%;max-height:88%;overflow:auto;background:#2a2038;border:3px solid #f7c582;border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);touch-action:pan-y;user-select:text;-webkit-user-select:text}
+  .card h3{margin:0 0 8px;color:#ffd08a;font-size:17px}
+  .card p{margin:6px 0;line-height:1.45;font-size:14px;white-space:pre-line}
+  .photoBox{width:100%;height:175px;border-radius:12px;border:2px solid #f7c582;overflow:hidden;background:#1b1526;margin:8px 0;display:flex;align-items:center;justify-content:center}
+  .photoBox img{width:100%;height:100%;object-fit:cover}
+  label{display:block;font-size:12px;color:#ffd8a6;margin:8px 0 3px;font-weight:700}
+  input[type=text],textarea{width:100%;background:#1b1426;color:#fff8ee;border:2px solid #7f6399;border-radius:9px;padding:7px;font-size:13px;touch-action:auto;user-select:text;-webkit-user-select:text}
+  textarea{min-height:66px;resize:vertical}
+  input[type=file]{font-size:12px;color:#ffe6c2;margin-top:4px;width:100%}
+  #puzzleGrid{display:grid;gap:4px;margin:10px auto;width:276px;height:276px;background:#171122;padding:4px;border-radius:12px;border:2px solid #f7c582}
+  .tile{border-radius:6px;border:2px solid rgba(255,255,255,.35);cursor:pointer;background-repeat:no-repeat}
+  .tile.sel{border-color:#ffdf73;box-shadow:0 0 0 2px #ff965a}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  #toast{position:absolute;top:64px;left:50%;transform:translateX(-50%);background:rgba(28,19,40,.94);border:2px solid #ffcf86;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;display:none;z-index:15;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="pill" id="stats">Isla 1 · Recuerdos 0/5 · ♥ 5</div>
+    <div class="btns">
+      <button class="ui alt" id="albumBtn">Álbum</button>
+      <button class="ui alt" id="editBtn">Editar</button>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="controls">
+    <div id="pad">
+      <div></div><button class="dir" data-d="up">▲</button><div></div>
+      <button class="dir" data-d="left">◀</button><button class="dir" data-d="down">▼</button><button class="dir" data-d="right">▶</button>
+      <div></div><div></div><div></div>
+    </div>
+    <div id="actCol">
+      <button id="defBtn">Defender</button>
+      <button id="actBtn">Interactuar</button>
+    </div>
+  </div>
+  <div class="modal" id="modal">
+    <div class="card" id="modalBody"></div>
+  </div>
+</div>
+
+<script id="default-data-json" type="application/json">
+{
+  "memories": [
+    { "id": 1, "title": "1. La primera vez que te vi", "text": "El cielo se pintó de naranjo y rosado, y desde esa primera conversación supe que algo lindo empezaba.", "photo": "" },
+    { "id": 2, "title": "2. El primer viaje", "text": "Caminar sin apuro, descubrir calles nuevas llenas de color y sentir que cualquier lugar se siente hogar contigo.", "photo": "" },
+    { "id": 3, "title": "3. Aventura", "text": "Entre árboles, playa, fogata y risas bajo las estrellas, cada plan sencillo se volvió inolvidable.", "photo": "" },
+    { "id": 4, "title": "4. Recuerdo mágico", "text": "Cantar juntos en vivo como si el tiempo se hubiera quedado quieto solo para nosotros.", "photo": "" },
+    { "id": 5, "title": "5. El tesoro del lago", "text": "El agua tibia, la calma de la orilla y las ganas de seguir sumando tardes así.", "photo": "" }
+  ],
+  "lighthouseLetter": "Gracias por cada atardecer naranjo y rosado, por los viajes, los conciertos, las noches de campamento entre bosque y playa, y las tardes en agua tibia.\n\nNo importa cuántos mapas queden por recorrer: mi parte favorita siempre va a ser caminarlos contigo.",
+  "chests": [
+    "Cofre 1: Pista del muelle — revisa dentro del bote amarrado.",
+    "Cofre 2: Siempre hay tiempo para un pan calentito y una risa.",
+    "Cofre 3: Entre flores y honguitos se esconden los recuerdos más quietos.",
+    "Cofre 4 (Isla 2): Aunque aparezca un ogro difícil, aquí siempre te cubro la espalda.",
+    "Cofre 5 (Isla 2): Mira el horizonte cuando termines el puzzle."
+  ],
+  "sunsetMessage": "Después de cada desafío, sentarnos juntas a ver el atardecer sigue siendo mi lugar favorito. Ahora sigue el largo sendero hacia nuestra casita.",
+  "lilyMessage": "Este lirio creció porque supiste encontrar la semilla verdadera entre tantas parecidas. Gracias por cuidar lo nuestro y hacerlo florecer cada día."
+}
+</script>
+
+<script>
+var DEFAULT_DATA = JSON.parse(document.getElementById("default-data-json").textContent);
+
+var DATA = JSON.parse(JSON.stringify(DEFAULT_DATA));
+try {
+  var saved = localStorage.getItem("cajita_atardeceres_v1");
+  if (saved) {
+    var parsedSaved = JSON.parse(saved);
+    for (var k in parsedSaved) {
+      if (Object.prototype.hasOwnProperty.call(parsedSaved, k)) {
+        DATA[k] = parsedSaved[k];
+      }
+    }
+  }
+} catch (e) {}
+
+var T = 36;
+var MAP_W = 54;
+var MAP_H = 26;
+var grid = [];
+for (var gy0 = 0; gy0 < MAP_H; gy0++) {
+  var row0 = [];
+  for (var gx0 = 0; gx0 < MAP_W; gx0++) row0.push(0);
+  grid.push(row0);
+}
+var houses = [];
+var trees = [];
+var flowers = [];
+var mushrooms = [];
+var campfires = [];
+var fences = [];
+
+function fillRect(x, y, w, h, v) {
+  for (var yy = y; yy < y + h; yy++) {
+    for (var xx = x; xx < x + w; xx++) {
+      if (yy >= 0 && yy < MAP_H && xx >= 0 && xx < MAP_W) grid[yy][xx] = v;
+    }
+  }
+}
+
+// Isla 1
+fillRect(2, 3, 19, 19, 1);
+fillRect(2, 19, 19, 3, 2);
+fillRect(10, 4, 3, 17, 3);
+fillRect(4, 12, 15, 2, 3);
+fillRect(10, 21, 3, 4, 4);
+
+// Isla 2
+fillRect(24, 5, 11, 15, 1);
+fillRect(24, 18, 11, 2, 2);
+fillRect(25, 11, 9, 2, 3);
+
+// Largo sendero continuo a pie entre Isla 2 e Isla 3 (sin bote)
+fillRect(35, 11, 6, 2, 3);
+for (var sx = 35; sx <= 40; sx++) {
+  grid[10][sx] = 1;
+  grid[13][sx] = 1;
+}
+
+// Isla 3: Granja
+fillRect(41, 4, 11, 17, 1);
+fillRect(41, 11, 9, 2, 3);
+fillRect(43, 14, 7, 4, 5);
+
+houses.push(
+  { x: 4, y: 5, w: 3, h: 2, roof: "#d65a4f", label: "Panadería" },
+  { x: 15, y: 5, w: 3, h: 2, roof: "#7c9a45", label: "Granja" },
+  { x: 4, y: 14, w: 3, h: 2, roof: "#a86ad9", label: "Artesanía" },
+  { x: 45, y: 6, w: 4, h: 2, roof: "#c96244", label: "Casita" }
+);
+
+for (var fx1 = 14; fx1 <= 18; fx1++) fences.push({ x: fx1, y: 8 });
+for (var fx2 = 43; fx2 <= 49; fx2++) fences.push({ x: fx2, y: 18 });
+
+[
+  [3,4],[8,4],[14,4],[19,4],[3,10],[19,10],[18,15],[19,17],
+  [25,6],[33,6],[25,15],[33,15],[36,10],[38,10],[37,13],[39,13],
+  [42,5],[50,5],[42,16],[50,16]
+].forEach(function (pt) { trees.push({ x: pt[0], y: pt[1] }); });
+
+[
+  [7,6],[8,7],[13,7],[14,9],[6,16],[8,17],[15,17],[27,8],[31,8],
+  [36,13],[38,10],[43,9],[49,9],[44,19],[48,19]
+].forEach(function (pt, i) { flowers.push({ x: pt[0], y: pt[1], c: i % 2 ? "#ff98c8" : "#ffd36e" }); });
+
+[[7,10],[16,10],[26,14],[42,9],[50,9]].forEach(function (pt) { mushrooms.push({ x: pt[0], y: pt[1] }); });
+[[9,15],[29,16],[44,10]].forEach(function (pt) { campfires.push({ x: pt[0], y: pt[1] }); });
+
+var boats = [
+  { x: 9.2, y: 22.8, type: "clue", msg: "Dentro del bote del muelle encuentras una nota doblada: 'El primer recuerdo brilla donde el cielo se vuelve naranjo, al oeste de la isla.'" },
+  { x: 13.6, y: 22.8, type: "sea", msg: "Un bote mecido por la marea con un mapa antiguo: 'Cuando el faro se encienda, desde el bote viajero podrás cruzar a la Segunda Isla.'" },
+  { x: 20.6, y: 12.2, type: "travel2", msg: "Bote viajero hacia la Segunda Isla." }
+];
+
+var npcs = [
+  { x: 11.5, y: 20.4, role: "Marinero", color: "#3b82f6", msg: "Marinero: Revisa dentro del bote amarrado a la izquierda del muelle, dejé una pista." },
+  { x: 16.5, y: 7.8, role: "Granjero", color: "#65a30d", msg: "Granjero: Entre mis flores y el camino norte vi brillar un sobre con recuerdos." },
+  { x: 5.5, y: 7.8, role: "Panadera", color: "#f59e0b", msg: "Panadera: Recién salidos del horno. El recuerdo de la aventura está cerca de la fogata sur." },
+  { x: 17.5, y: 19.6, role: "Pescadora", color: "#06b6d4", msg: "Pescadora: Junto a la orilla tibia descansa el tesoro del lago." },
+  { x: 5.5, y: 16.8, role: "Artesana", color: "#c084fc", msg: "Artesana: Junta los 5 sobres en orden y se encenderá el faro del norte." },
+  { x: 8.5, y: 9.5, role: "Hada", color: "#f9a8d4", msg: "Hada: Los cofres guardan notas y secretos extra incluso después del faro." },
+  { x: 17.5, y: 11.2, role: "Elfo", color: "#34d399", msg: "Elfo: Al llegar a la granja final, recuerda que ninguna semilla está detrás de la casa." },
+  { x: 43.2, y: 10.2, role: "Duende", color: "#4ade80", msg: "Duende: Tres semillas parecen iguales, pero solo la que brilla junto al borde sur de la siembra es el lirio real." },
+  { x: 49.4, y: 10.2, role: "Hada de la Granja", color: "#fda4af", msg: "Hada: Busca frente y a los costados de la casita, jamás detrás. Luego plántala en la tierra arada." }
+];
+
+var memorySpots = [
+  { id: 1, x: 4.5, y: 10.5, found: false },
+  { id: 2, x: 12.5, y: 8.5, found: false },
+  { id: 3, x: 10.5, y: 16.5, found: false },
+  { id: 4, x: 15.5, y: 13.5, found: false },
+  { id: 5, x: 16.5, y: 18.8, found: false }
+];
+
+var secrets = [
+  { x: 3.5, y: 18.5, found: false, msg: "Secreto extra: Una conchita rosada guardada para nuestro próximo viaje." },
+  { x: 19.2, y: 6.5, found: false, msg: "Secreto extra: Una estrella de madera tallada por la artesana." }
+];
+
+var chests = [
+  { x: 7.5, y: 13.2, idx: 0, opened: false },
+  { x: 14.5, y: 16.2, idx: 1, opened: false },
+  { x: 18.2, y: 9.2, idx: 2, opened: false },
+  { x: 26.5, y: 9.5, idx: 3, opened: false },
+  { x: 32.5, y: 16.5, idx: 4, opened: false }
+];
+
+// Todas las semillas en zonas abiertas frente y a los costados de la casa (nunca detrás)
+var seeds = [
+  { x: 42.5, y: 13.2, real: false, name: "Semilla de trébol", taken: false },
+  { x: 50.2, y: 13.2, real: false, name: "Semilla de diente de león", taken: false },
+  { x: 46.5, y: 17.2, real: true, name: "Semilla verdadera de lirio", taken: false }
+];
+
+var animals = [
+  { x: 8, y: 18, vx: 0.4, c: "#fff", k: "oveja" },
+  { x: 15, y: 10, vx: -0.35, c: "#92400e", k: "vaca" },
+  { x: 12, y: 18.5, vx: 0.5, c: "#f97316", k: "perrito" },
+  { x: 28, y: 14, vx: 0.35, c: "#fff", k: "oveja" },
+  { x: 45, y: 15, vx: 0.45, c: "#fde047", k: "gallina" },
+  { x: 48, y: 16, vx: -0.45, c: "#fff7ed", k: "gallina" }
+];
+
+var crabs = [
+  { x: 6, y: 19.6, minX: 4, maxX: 9, vx: 1.5 },
+  { x: 14, y: 19.6, minX: 13.5, maxX: 18.5, vx: -1.6 }
+];
+var ogre = { x: 29.5, y: 11.5, minX: 26, maxX: 33, vx: 1.35, hp: 3, stun: 0 };
+
+var player = { x: 11.5, y: 13.5, hp: 5, inv: 0, hasRealSeed: false };
+var partner = { x: 25.5, y: 11.5, active: false, cd: 0 };
+var lighthouse = { x: 11.5, y: 4.5 };
+var altar = { x: 31.5, y: 11.5, solved: false };
+var plotSpot = { x: 46.5, y: 15.2, lilyGrown: false };
+
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var keys = { up: false, down: false, left: false, right: false };
+var lastTime = 0;
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function resize() {
+  var w = canvas.clientWidth || window.innerWidth || 360;
+  var h = canvas.clientHeight || window.innerHeight || 640;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+window.addEventListener("resize", resize);
+resize();
+
+function toast(msg) {
+  var el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._t);
+  window._t = setTimeout(function () { el.style.display = "none"; }, 2600);
+}
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function memoriesCount() {
+  var n = 0;
+  for (var i = 0; i < memorySpots.length; i++) if (memorySpots[i].found) n++;
+  return n;
+}
+
+function isBlocked(x, y) {
+  var gx = Math.floor(x), gy = Math.floor(y);
+  if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return true;
+  if (grid[gy][gx] === 0) return true;
+  for (var i = 0; i < houses.length; i++) {
+    var h = houses[i];
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return true;
+  }
+  return false;
+}
+
+function openModal(html) {
+  document.getElementById("modalBody").innerHTML = html;
+  document.getElementById("modal").style.display = "flex";
+}
+function closeModal() {
+  document.getElementById("modal").style.display = "none";
+}
+
+function drawDefaultArt(c, id) {
+  var g = c.getContext("2d");
+  var grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, id % 2 ? "#ff8c5a" : "#4b3869");
+  grad.addColorStop(0.55, "#ff9ec4");
+  grad.addColorStop(1, "#2a6f97");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#ffe08a";
+  g.beginPath();
+  g.arc(c.width * 0.5, c.height * 0.45, 24, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#1b3a4b";
+  g.fillRect(0, c.height * 0.65, c.width, c.height * 0.35);
+}
+
+function showMemory(id) {
+  var m = null;
+  for (var i = 0; i < DATA.memories.length; i++) {
+    if (DATA.memories[i].id === id) m = DATA.memories[i];
+  }
+  if (!m) return;
+  openModal(
+    "<h3>" + escHtml(m.title) + "</h3>" +
+    '<div class="photoBox" id="memPhoto"></div>' +
+    "<p>" + escHtml(m.text) + "</p>" +
+    '<div class="row"><button class="ui" onclick="closeModal()">Guardar</button></div>'
+  );
+  var box = document.getElementById("memPhoto");
+  if (m.photo) {
+    var img = document.createElement("img");
+    img.src = m.photo;
+    box.appendChild(img);
+  } else {
+    var cv = document.createElement("canvas");
+    cv.width = 280;
+    cv.height = 160;
+    drawDefaultArt(cv, id);
+    box.appendChild(cv);
+  }
+}
+
+function openAlbum() {
+  var rows = DATA.memories.map(function (m) {
+    var sp = null;
+    for (var i = 0; i < memorySpots.length; i++) {
+      if (memorySpots[i].id === m.id) sp = memorySpots[i];
+    }
+    return '<div style="margin:6px 0;padding:8px;border:1px solid #6b5285;border-radius:10px;display:flex;justify-content:space-between;align-items:center">' +
+      "<span>" + (sp && sp.found ? "★ " : "· ") + escHtml(m.title) + "</span>" +
+      (sp && sp.found ? '<button class="ui alt" onclick="showMemory(' + m.id + ')">Ver</button>' : "") +
+      "</div>";
+  }).join("");
+  openModal("<h3>Álbum de recuerdos (" + memoriesCount() + "/5)</h3>" + rows + '<div class="row"><button class="ui" onclick="closeModal()">Cerrar</button></div>');
+}
+
+function openPuzzle(size) {
+  size = size || 3;
+  var order = [];
+  for (var i = 0; i < size * size; i++) order.push(i);
+  order.sort(function () { return Math.random() - 0.5; });
+  var selected = null;
+  var imgUrl = DATA.memories[0].photo;
+  if (!imgUrl) {
+    var cv = document.createElement("canvas");
+    cv.width = 276;
+    cv.height = 276;
+    drawDefaultArt(cv, 1);
+    imgUrl = cv.toDataURL();
+  }
+  function renderPuzzle() {
+    openModal(
+      "<h3>Puzzle de nuestra foto (" + size + "x" + size + ")</h3>" +
+      "<p>Toca dos piezas para intercambiarlas hasta armar la imagen.</p>" +
+      '<div class="row"><button class="ui alt" id="p3">3x3</button><button class="ui alt" id="p4">4x4</button></div>' +
+      '<div id="puzzleGrid" style="grid-template-columns:repeat(' + size + ',1fr)"></div>' +
+      '<div class="row"><button class="ui alt" onclick="closeModal()">Cerrar</button></div>'
+    );
+    document.getElementById("p3").onclick = function () { openPuzzle(3); };
+    document.getElementById("p4").onclick = function () { openPuzzle(4); };
+    var pg = document.getElementById("puzzleGrid");
+    order.forEach(function (val, idx) {
+      var tile = document.createElement("div");
+      tile.className = "tile" + (selected === idx ? " sel" : "");
+      var rx = val % size;
+      var ry = Math.floor(val / size);
+      tile.style.backgroundImage = "url(" + imgUrl + ")";
+      tile.style.backgroundSize = (size * 100) + "% " + (size * 100) + "%";
+      tile.style.backgroundPosition = ((rx / (size - 1)) * 100) + "% " + ((ry / (size - 1)) * 100) + "%";
+      tile.onclick = function () {
+        if (selected === null) {
+          selected = idx;
+          renderPuzzle();
+          return;
+        }
+        var tmp = order[selected];
+        order[selected] = order[idx];
+        order[idx] = tmp;
+        selected = null;
+        var solved = order.every(function (v, i) { return v === i; });
+        if (solved) {
+          altar.solved = true;
+          openModal(
+            "<h3>Atardecer juntas</h3>" +
+            "<p>" + escHtml(DATA.sunsetMessage) + "</p>" +
+            "<p>Ahora camina hacia la derecha por el largo sendero hasta la Isla Granja.</p>" +
+            '<div class="row"><button class="ui" onclick="closeModal()">Seguir el sendero</button></div>'
+          );
+        } else {
+          renderPuzzle();
+        }
+      };
+      pg.appendChild(tile);
+    });
+  }
+  renderPuzzle();
+}
+
+function openEditor() {
+  var memFields = DATA.memories.map(function (m, i) {
+    return "<label>" + escHtml(m.title) + "</label>" +
+      '<input type="text" id="mt' + i + '" value="' + escHtml(m.title) + '">' +
+      '<textarea id="mx' + i + '">' + escHtml(m.text) + "</textarea>" +
+      '<input type="file" accept="image/*" id="mf' + i + '">';
+  }).join("");
+  openModal(
+    "<h3>Editar textos, cartas y fotos</h3>" +
+    memFields +
+    '<label>Carta final del faro</label><textarea id="lhTxt">' + escHtml(DATA.lighthouseLetter) + "</textarea>" +
+    '<label>Mensaje del atardecer (Isla 2)</label><textarea id="sunTxt">' + escHtml(DATA.sunsetMessage) + "</textarea>" +
+    '<label>Mensaje final del lirio (Isla 3)</label><textarea id="lilyTxt">' + escHtml(DATA.lilyMessage) + "</textarea>" +
+    '<div class="row">' +
+      '<button class="ui" id="saveEd">Guardar cambios</button>' +
+      '<button class="ui alt" id="exportHtml">Descargar copia HTML</button>' +
+      '<button class="ui alt" onclick="closeModal()">Cerrar</button>' +
+    "</div>"
+  );
+  DATA.memories.forEach(function (m, i) {
+    document.getElementById("mf" + i).onchange = function (ev) {
+      var file = ev.target.files[0];
+      if (!file) return;
+      var r = new FileReader();
+      r.onload = function () {
+        DATA.memories[i].photo = r.result;
+        toast("Foto cargada en recuerdo " + (i + 1));
+      };
+      r.readAsDataURL(file);
+    };
+  });
+  function syncFields() {
+    DATA.memories.forEach(function (m, i) {
+      m.title = document.getElementById("mt" + i).value;
+      m.text = document.getElementById("mx" + i).value;
+    });
+    DATA.lighthouseLetter = document.getElementById("lhTxt").value;
+    DATA.sunsetMessage = document.getElementById("sunTxt").value;
+    DATA.lilyMessage = document.getElementById("lilyTxt").value;
+    try { localStorage.setItem("cajita_atardeceres_v1", JSON.stringify(DATA)); } catch (e) {}
+  }
+  document.getElementById("saveEd").onclick = function () {
+    syncFields();
+    toast("Cambios guardados");
+    closeModal();
+  };
+  document.getElementById("exportHtml").onclick = function () {
+    syncFields();
+    document.getElementById("default-data-json").textContent = JSON.stringify(DATA, null, 2);
+    var blob = new Blob(["<!DOCTYPE html>\n" + document.documentElement.outerHTML], { type: "text/html;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "cajita-de-atardeceres-v4.html";
+    a.click();
+    toast("Copia HTML descargada");
+  };
+}
+
+function defendOgre() {
+  if (ogre.hp > 0 && dist(partner, ogre) < 4.2) {
+    ogre.hp--;
+    ogre.stun = 1.6;
+    toast(ogre.hp > 0 ? "Tu pareja defendió el paso. Ogro: " + ogre.hp + " HP" : "El ogro se retiró. Ya puedes armar el puzzle.");
+  }
+}
+
+function interact() {
+  var i;
+  for (i = 0; i < memorySpots.length; i++) {
+    var m = memorySpots[i];
+    if (!m.found && dist(player, m) < 1.35) {
+      m.found = true;
+      showMemory(m.id);
+      return;
+    }
+  }
+  for (i = 0; i < secrets.length; i++) {
+    var s = secrets[i];
+    if (!s.found && dist(player, s) < 1.35) {
+      s.found = true;
+      openModal("<h3>Tesoro secreto</h3><p>" + escHtml(s.msg) + '</p><div class="row"><button class="ui" onclick="closeModal()">Guardar</button></div>');
+      return;
+    }
+  }
+  for (i = 0; i < chests.length; i++) {
+    var c = chests[i];
+    if (dist(player, c) < 1.35) {
+      c.opened = true;
+      openModal("<h3>Cofre abierto</h3><p>" + escHtml(DATA.chests[c.idx]) + '</p><div class="row"><button class="ui" onclick="closeModal()">Cerrar</button></div>');
+      return;
+    }
+  }
+  for (i = 0; i < boats.length; i++) {
+    var b = boats[i];
+    if (dist(player, b) < 1.8) {
+      if (b.type === "travel2") {
+        if (memoriesCount() < 5) {
+          toast("Primero reúne los 5 recuerdos y enciende el faro.");
+        } else {
+          player.x = 25.5;
+          player.y = 11.5;
+          partner.active = true;
+          partner.x = 25.2;
+          partner.y = 12.2;
+          toast("Llegaron a la Segunda Isla. Ella te defiende del ogro.");
+        }
+      } else {
+        openModal("<h3>Bote en el mar</h3><p>" + escHtml(b.msg) + '</p><div class="row"><button class="ui" onclick="closeModal()">Cerrar</button></div>');
+      }
+      return;
+    }
+  }
+  if (dist(player, lighthouse) < 1.7) {
+    if (memoriesCount() < 5) {
+      toast("El faro se abrirá al reunir los 5 recuerdos (" + memoriesCount() + "/5).");
+    } else {
+      openModal(
+        "<h3>Carta del faro</h3><p>" + escHtml(DATA.lighthouseLetter) + "</p>" +
+        "<p>Ahora puedes seguir buscando tesoros secretos o subir al bote viajero al este del muelle rumbo a la Segunda Isla.</p>" +
+        '<div class="row"><button class="ui" onclick="closeModal()">Seguir explorando</button></div>'
+      );
+    }
+    return;
+  }
+  if (dist(player, altar) < 1.6) {
+    if (ogre.hp > 0) {
+      toast("Primero aleja al ogro con ayuda de tu pareja (botón Defender).");
+    } else {
+      openPuzzle(3);
+    }
+    return;
+  }
+  for (i = 0; i < seeds.length; i++) {
+    var sd = seeds[i];
+    if (!sd.taken && dist(player, sd) < 1.35) {
+      sd.taken = true;
+      if (sd.real) {
+        player.hasRealSeed = true;
+        toast("Encontraste la semilla verdadera de lirio. Plántala en la tierra arada.");
+      } else {
+        toast(sd.name + ": brota solo maleza, sigue buscando.");
+      }
+      return;
+    }
+  }
+  if (dist(player, plotSpot) < 1.7) {
+    if (plotSpot.lilyGrown || player.hasRealSeed) {
+      plotSpot.lilyGrown = true;
+      openModal("<h3>El lirio floreció</h3><p>" + escHtml(DATA.lilyMessage) + '</p><div class="row"><button class="ui" onclick="closeModal()">Guardar momento</button></div>');
+    } else {
+      toast("Encuentra la semilla verdadera de lirio frente o a los costados de la casa.");
+    }
+    return;
+  }
+  for (i = 0; i < npcs.length; i++) {
+    var n = npcs[i];
+    if (dist(player, n) < 1.55) {
+      openModal("<h3>" + escHtml(n.role) + "</h3><p>" + escHtml(n.msg) + '</p><div class="row"><button class="ui" onclick="closeModal()">Cerrar</button></div>');
+      return;
+    }
+  }
+  toast("Acércate a un personaje, cofre, bote, sobre o parcela.");
+}
+
+document.getElementById("actBtn").onclick = interact;
+document.getElementById("defBtn").onclick = defendOgre;
+document.getElementById("albumBtn").onclick = openAlbum;
+document.getElementById("editBtn").onclick = openEditor;
+
+document.querySelectorAll(".dir").forEach(function (btn) {
+  var d = btn.getAttribute("data-d");
+  var on = function (e) { e.preventDefault(); keys[d] = true; };
+  var off = function (e) { e.preventDefault(); keys[d] = false; };
+  btn.addEventListener("pointerdown", on);
+  btn.addEventListener("pointerup", off);
+  btn.addEventListener("pointerleave", off);
+  btn.addEventListener("pointercancel", off);
+  btn.addEventListener("touchstart", on, { passive: false });
+  btn.addEventListener("touchend", off, { passive: false });
+});
+
+window.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowUp" || e.key === "w") keys.up = true;
+  if (e.key === "ArrowDown" || e.key === "s") keys.down = true;
+  if (e.key === "ArrowLeft" || e.key === "a") keys.left = true;
+  if (e.key === "ArrowRight" || e.key === "d") keys.right = true;
+  if (e.key === " " || e.key === "Enter") interact();
+});
+window.addEventListener("keyup", function (e) {
+  if (e.key === "ArrowUp" || e.key === "w") keys.up = false;
+  if (e.key === "ArrowDown" || e.key === "s") keys.down = false;
+  if (e.key === "ArrowLeft" || e.key === "a") keys.left = false;
+  if (e.key === "ArrowRight" || e.key === "d") keys.right = false;
+});
+
+function update(dt) {
+  var dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  var dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+  if (dx || dy) {
+    var len = Math.hypot(dx, dy);
+    var sp = 4.6 * dt;
+    var nx = player.x + (dx / len) * sp;
+    var ny = player.y + (dy / len) * sp;
+    if (!isBlocked(nx, player.y)) player.x = nx;
+    if (!isBlocked(player.x, ny)) player.y = ny;
+  }
+  if (player.x > 24) partner.active = true;
+  if (partner.active) {
+    partner.x += (player.x - 0.85 - partner.x) * Math.min(1, dt * 4);
+    partner.y += (player.y + 0.35 - partner.y) * Math.min(1, dt * 4);
+  }
+  document.getElementById("defBtn").style.display = (player.x > 23 && player.x < 36 && ogre.hp > 0) ? "block" : "none";
+
+  var i;
+  for (i = 0; i < animals.length; i++) {
+    var a = animals[i];
+    a.x += a.vx * dt;
+    if (Math.random() < dt * 0.4) a.vx *= -1;
+  }
+  for (i = 0; i < crabs.length; i++) {
+    var c = crabs[i];
+    c.x += c.vx * dt;
+    if (c.x < c.minX || c.x > c.maxX) c.vx *= -1;
+    if (player.inv <= 0 && dist(player, c) < 0.7) {
+      player.hp = Math.max(1, player.hp - 1);
+      player.inv = 1.4;
+      toast("Un cangrejo te pellizcó. ♥ " + player.hp);
+    }
+  }
+  if (ogre.hp > 0) {
+    if (ogre.stun > 0) ogre.stun -= dt;
+    else {
+      ogre.x += ogre.vx * dt;
+      if (ogre.x < ogre.minX || ogre.x > ogre.maxX) ogre.vx *= -1;
+      if (partner.active && dist(partner, ogre) < 1.8 && partner.cd <= 0) {
+        partner.cd = 1.6;
+        defendOgre();
+      }
+      if (player.inv <= 0 && dist(player, ogre) < 0.95) {
+        player.hp = Math.max(1, player.hp - 1);
+        player.inv = 1.5;
+        toast("El ogro te quitó un corazón. Pulsa Defender.");
+      }
+    }
+  }
+  if (player.inv > 0) player.inv -= dt;
+  if (partner.cd > 0) partner.cd -= dt;
+
+  var zone = player.x < 22 ? "Isla 1" : (player.x < 35 ? "Isla 2" : (player.x < 41 ? "Sendero" : "Isla 3"));
+  document.getElementById("stats").textContent = zone + " · Recuerdos " + memoriesCount() + "/5 · ♥ " + player.hp;
+}
+
+function drawBlock(x, y, w, h, top, side) {
+  ctx.fillStyle = side;
+  ctx.fillRect(x, y + h * 0.25, w, h * 0.75);
+  ctx.fillStyle = top;
+  ctx.fillRect(x, y, w, h * 0.78);
+}
+
+function render(now) {
+  resize();
+  ctx.fillStyle = "#1d5d7a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  var camX = player.x * T - canvas.width / 2;
+  var camY = player.y * T - canvas.height / 2;
+  ctx.save();
+  ctx.translate(-Math.round(camX), -Math.round(camY));
+
+  for (var y = 0; y < MAP_H; y++) {
+    for (var x = 0; x < MAP_W; x++) {
+      var v = grid[y][x];
+      var px = x * T, py = y * T;
+      if (v === 0) {
+        ctx.fillStyle = ((x + y + Math.floor(now / 600)) % 2 === 0) ? "#1f6888" : "#257699";
+        ctx.fillRect(px, py, T, T);
+      } else if (v === 1) drawBlock(px, py, T, T, "#65a844", "#46752f");
+      else if (v === 2) drawBlock(px, py, T, T, "#f0cf85", "#c9a45b");
+      else if (v === 3) drawBlock(px, py, T, T, "#c49a6c", "#8f6b47");
+      else if (v === 4) drawBlock(px, py, T, T, "#9e6b3b", "#6b4423");
+      else if (v === 5) drawBlock(px, py, T, T, "#6b4423", "#472c15");
+    }
+  }
+
+  var i;
+  for (i = 0; i < houses.length; i++) {
+    var h = houses[i];
+    drawBlock(h.x * T, h.y * T, h.w * T, h.h * T, h.roof, "#ead8bd");
+  }
+  for (i = 0; i < fences.length; i++) drawBlock(fences[i].x * T + 6, fences[i].y * T + 10, 20, 12, "#b57c47", "#7c512a");
+  for (i = 0; i < trees.length; i++) {
+    var tr = trees[i];
+    ctx.fillStyle = "#6e472b";
+    ctx.fillRect(tr.x * T + 12, tr.y * T + 14, 8, 16);
+    drawBlock(tr.x * T + 3, tr.y * T - 2, 26, 20, "#3d8c40", "#28612a");
+  }
+  for (i = 0; i < flowers.length; i++) {
+    ctx.fillStyle = flowers[i].c;
+    ctx.fillRect(flowers[i].x * T + 12, flowers[i].y * T + 12, 8, 8);
+  }
+  for (i = 0; i < mushrooms.length; i++) {
+    var ms = mushrooms[i];
+    ctx.fillStyle = "#fff1dc";
+    ctx.fillRect(ms.x * T + 13, ms.y * T + 16, 6, 8);
+    ctx.fillStyle = "#e11d48";
+    ctx.fillRect(ms.x * T + 9, ms.y * T + 10, 14, 7);
+  }
+  for (i = 0; i < campfires.length; i++) {
+    var cf = campfires[i];
+    ctx.fillStyle = Math.floor(now / 180) % 2 ? "#ff922b" : "#ffd43b";
+    ctx.fillRect(cf.x * T + 9, cf.y * T + 8, 14, 14);
+  }
+  for (i = 0; i < boats.length; i++) drawBlock(boats[i].x * T - 12, boats[i].y * T - 8, 28, 16, "#b46b3a", "#784421");
+  for (i = 0; i < chests.length; i++) drawBlock(chests[i].x * T - 9, chests[i].y * T - 9, 18, 18, chests[i].opened ? "#c99a5b" : "#f59e0b", "#78350f");
+
+  for (i = 0; i < memorySpots.length; i++) {
+    var m = memorySpots[i];
+    if (!m.found) drawBlock(m.x * T - 8, m.y * T - 6, 16, 12, "#fff5e1", "#ff8fab");
+  }
+  for (i = 0; i < secrets.length; i++) {
+    var s = secrets[i];
+    if (!s.found) drawBlock(s.x * T - 6, s.y * T - 6, 12, 12, "#fde047", "#ca8a04");
+  }
+  for (i = 0; i < seeds.length; i++) {
+    var sd = seeds[i];
+    if (!sd.taken) drawBlock(sd.x * T - 5, sd.y * T - 5, 10, 10, sd.real ? "#fef08a" : "#bbf7d0", "#16a34a");
+  }
+  if (plotSpot.lilyGrown) {
+    ctx.fillStyle = "#22c55e";
+    ctx.fillRect(plotSpot.x * T - 2, plotSpot.y * T - 10, 4, 14);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(plotSpot.x * T - 7, plotSpot.y * T - 18, 14, 10);
+  }
+
+  drawBlock(lighthouse.x * T - 12, lighthouse.y * T - 28, 24, 34, memoriesCount() >= 5 ? "#ffe066" : "#cbd5e1", "#e11d48");
+  drawBlock(altar.x * T - 10, altar.y * T - 10, 20, 20, altar.solved ? "#86efac" : "#e9d5ff", "#6b21a8");
+
+  for (i = 0; i < animals.length; i++) {
+    ctx.fillStyle = animals[i].c;
+    ctx.fillRect(animals[i].x * T - 7, animals[i].y * T - 5, 14, 10);
+  }
+  for (i = 0; i < crabs.length; i++) {
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(crabs[i].x * T - 7, crabs[i].y * T - 5, 14, 9);
+  }
+  if (ogre.hp > 0) drawBlock(ogre.x * T - 12, ogre.y * T - 16, 24, 24, "#4d7c0f", "#365314");
+
+  for (i = 0; i < npcs.length; i++) drawBlock(npcs[i].x * T - 8, npcs[i].y * T - 14, 16, 18, "#fde68a", npcs[i].color);
+  if (partner.active) drawBlock(partner.x * T - 8, partner.y * T - 14, 16, 18, "#fbcfe8", "#ec4899");
+  drawBlock(player.x * T - 8, player.y * T - 14, 16, 18, "#ffe4c4", "#fb7185");
+
+  ctx.restore();
+}
+
+function loop(ts) {
+  var dt = Math.min(0.05, (ts - lastTime) / 1000 || 0.016);
+  lastTime = ts;
+  update(dt);
+  render(ts);
+  requestAnimationFrame(loop);
+}
+render(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
